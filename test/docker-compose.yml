@@ -17,10 +17,14 @@ services:
       context: .
       dockerfile: php/Dockerfile
     container_name: garbage_truck_php
+    # Stable IPv4 on app_net avoids flaky embedded DNS for hostname "postgres" from PHP.
+    environment:
+      DB_HOST: 172.30.5.10
     volumes:
       - ./src:/var/www/html
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     networks:
       - app_net
 
@@ -35,8 +39,14 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app_user -d app_db"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
     networks:
-      - app_net
+      app_net:
+        ipv4_address: 172.30.5.10
 
   pgadmin:
     image: dpage/pgadmin4:9
@@ -61,3 +71,6 @@ volumes:
 networks:
   app_net:
     driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.5.0/24
